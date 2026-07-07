@@ -17,6 +17,10 @@ const rateLimitMap = new Map();
 const RATE_LIMIT_SUBMIT = 5; // max submissions per UID per minute
 const RATE_LIMIT_WINDOW = 60000; // 1 minute
 
+// CAPTCHA tokens (in-memory, for server-side validation)
+const captchaTokens = new Map();
+const CAPTCHA_EXPIRY = 300000; // 5 minutes
+
 function checkRateLimit(identifier, limit = RATE_LIMIT_SUBMIT) {
   const now = Date.now();
   const record = rateLimitMap.get(identifier);
@@ -36,6 +40,38 @@ function checkRateLimit(identifier, limit = RATE_LIMIT_SUBMIT) {
     rateLimitMap.set(identifier, { start: now, count: 1 });
   }
   return true;
+}
+
+// Generate a CAPTCHA token for client
+function generateCaptchaToken() {
+  const num1 = Math.floor(Math.random() * 10) + 1;
+  const num2 = Math.floor(Math.random() * 10) + 1;
+  const answer = num1 + num2;
+  const token = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  captchaTokens.set(token, answer);
+
+  // Clean up expired tokens
+  const now = Date.now();
+  for (const [key, value] of captchaTokens) {
+    if (now - parseInt(key.split('-')[0]) > CAPTCHA_EXPIRY) {
+      captchaTokens.delete(key);
+    }
+  }
+
+  return { token, num1, num2 };
+}
+
+// Verify CAPTCHA token
+function verifyCaptchaToken(token, answer) {
+  if (!token || !answer) return false;
+  const correct = captchaTokens.get(token);
+  if (!correct) return false;
+
+  const isValid = parseInt(answer) === correct;
+  if (isValid) {
+    captchaTokens.delete(token); // One-time use
+  }
+  return isValid;
 }
 
 // Supabase fetch helper with better error handling
@@ -123,7 +159,15 @@ module.exports = async (req, res) => {
   try {
     switch (action) {
       case 'submit': {
-        const { playerName, uid, message, contactMethod } = payload;
+        const { playerName, uid, message, contactMethod, captchaToken, captchaAnswer } = payload;
+
+        // Server-side CAPTCHA validation
+        if (!verifyCaptchaToken(captchaToken, captchaAnswer)) {
+          return res.status(400).json({
+            success: false,
+            error: 'CAPTCHA verification failed. Please refresh and try again.'
+          });
+        }
 
         // Validation
         if (!playerName || !playerName.trim()) {
@@ -296,6 +340,17 @@ module.exports = async (req, res) => {
         };
 
         return res.status(200).json({ success: true, stats });
+      }
+
+      case 'get_captcha': {
+        // Generate a new CAPTCHA for the client
+        const captcha = generateCaptchaToken();
+        return res.status(200).json({
+          success: true,
+          captchaToken: captcha.token,
+          num1: captcha.num1,
+          num2: captcha.num2
+        });
       }
 
       case 'resolve': {
