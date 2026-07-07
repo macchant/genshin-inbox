@@ -12,9 +12,41 @@ const CONFIG = {
   supabaseKey: process.env.SUPABASE_SERVICE_KEY || '' // Use service key for server-side
 };
 
-// Supabase fetch helper
+// Rate limiting (in-memory, resets on cold start)
+const rateLimitMap = new Map();
+const RATE_LIMIT_SUBMIT = 5; // max submissions per UID per minute
+const RATE_LIMIT_WINDOW = 60000; // 1 minute
+
+function checkRateLimit(identifier, limit = RATE_LIMIT_SUBMIT) {
+  const now = Date.now();
+  const record = rateLimitMap.get(identifier);
+
+  if (record) {
+    // Check if window has passed
+    if (now - record.start > RATE_LIMIT_WINDOW) {
+      rateLimitMap.set(identifier, { start: now, count: 1 });
+      return true;
+    }
+    // Within window, check limit
+    if (record.count >= limit) {
+      return false;
+    }
+    record.count++;
+  } else {
+    rateLimitMap.set(identifier, { start: now, count: 1 });
+  }
+  return true;
+}
+
+// Supabase fetch helper with better error handling
 async function supabaseFetch(endpoint, options = {}) {
-  const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/${endpoint}`, {
+  if (!CONFIG.supabaseUrl || !CONFIG.supabaseKey) {
+    throw new Error('SUPABASE_URL and SUPABASE_SERVICE_KEY environment variables are required');
+  }
+
+  const url = `${CONFIG.supabaseUrl}/rest/v1/${endpoint}`;
+
+  const res = await fetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -24,10 +56,21 @@ async function supabaseFetch(endpoint, options = {}) {
       ...options.headers
     }
   });
+
+  // Handle different response status codes
   if (!res.ok) {
-    const error = await res.text();
-    throw new Error(error);
+    let errorMsg = `HTTP ${res.status}`;
+    try {
+      const errorData = await res.json();
+      if (errorData.message) errorMsg = errorData.message;
+      else if (errorData.error) errorMsg = errorData.error;
+    } catch (e) {
+      // If JSON parsing fails, use status text
+      errorMsg = res.statusText || errorMsg;
+    }
+    throw new Error(errorMsg);
   }
+
   return options.method === 'DELETE' ? null : res.json();
 }
 
@@ -73,6 +116,9 @@ module.exports = async (req, res) => {
     return res.status(400).json({ success: false, error: 'Action required' });
   }
 
+  // Log incoming request for debugging
+  console.log(`[${new Date().toISOString()}] Action: ${action}`);
+
   // Route actions
   try {
     switch (action) {
@@ -84,10 +130,21 @@ module.exports = async (req, res) => {
           return res.status(400).json({ success: false, error: 'Player name is required' });
         }
         if (!uid || uid.length < 4 || uid.length > 20) {
-          return res.status(400).json({ success: false, error: 'Invalid UID format' });
+          return res.status(400).json({ success: false, error: 'Invalid UID format (must be 4-20 characters)' });
         }
         if (!message || !message.trim()) {
           return res.status(400).json({ success: false, error: 'Message is required' });
+        }
+        if (message.length > 2000) {
+          return res.status(400).json({ success: false, error: 'Message too long (max 2000 characters)' });
+        }
+
+        // Rate limiting check
+        if (!checkRateLimit(uid)) {
+          return res.status(429).json({
+            success: false,
+            error: 'Too many submissions. Please wait a minute before trying again.'
+          });
         }
 
         // Save to Supabase
@@ -104,6 +161,10 @@ module.exports = async (req, res) => {
 
         const msg = Array.isArray(newMessage) ? newMessage[0] : newMessage;
 
+        if (!msg || !msg.id) {
+          throw new Error('Failed to create message - no ID returned');
+        }
+
         // Notify admin via Telegram
         if (CONFIG.telegramBotToken && CONFIG.telegramAdminChatId) {
           const tgMsg = `🌐 <b>New Support Request!</b>\n\n` +
@@ -113,26 +174,19 @@ module.exports = async (req, res) => {
             `📅 <b>Time:</b> ${new Date().toLocaleString()}\n` +
             `📎 <b>Ref:</b> <code>#${msg.id.slice(0, 8)}</code>`;
 
-          // Send Telegram notification
-          try {
-            const tgRes = await fetch(`https://api.telegram.org/bot${CONFIG.telegramBotToken}/sendMessage`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                chat_id: CONFIG.telegramAdminChatId,
-                text: tgMsg,
-                parse_mode: 'HTML'
-              })
-            });
-            const tgData = await tgRes.json();
-            if (!tgData.ok) {
-              console.error('Telegram error:', tgData.description);
-            }
-          } catch (e) {
-            console.error('Telegram send error:', e);
-          }
+          // Send Telegram notification (fire and forget)
+          fetch(`https://api.telegram.org/bot${CONFIG.telegramBotToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: CONFIG.telegramAdminChatId,
+              text: tgMsg,
+              parse_mode: 'HTML'
+            })
+          }).catch(e => console.error('Telegram send error:', e));
         }
 
+        console.log(`[${new Date().toISOString()}] Message created: ${msg.id}`);
         return res.status(200).json({
           success: true,
           refId: msg.id,
@@ -147,14 +201,14 @@ module.exports = async (req, res) => {
           return res.status(401).json({ success: false, error: 'Unauthorized' });
         }
 
-        let url = 'messages?order=created_at.desc';
+        let url = 'messages?select=*&order=created_at.desc';
         const { status } = payload;
         if (status && status !== 'all') {
           url += `&status=eq.${status}`;
         }
 
         const messages = await supabaseFetch(url);
-        return res.status(200).json({ success: true, messages });
+        return res.status(200).json({ success: true, messages: messages || [] });
       }
 
       case 'get_messages_by_uid': {
@@ -164,8 +218,20 @@ module.exports = async (req, res) => {
           return res.status(400).json({ success: false, error: 'UID is required' });
         }
 
-        const messages = await supabaseFetch(`messages?uid=eq.${uid}&order=created_at.desc`);
-        return res.status(200).json({ success: true, messages });
+        // Validate UID format
+        if (!/^\d{4,20}$/.test(uid)) {
+          return res.status(400).json({ success: false, error: 'Invalid UID format' });
+        }
+
+        const messages = await supabaseFetch(
+          `messages?uid=eq.${encodeURIComponent(uid)}&select=*&order=created_at.desc`
+        );
+
+        return res.status(200).json({
+          success: true,
+          messages: messages || [],
+          count: (messages || []).length
+        });
       }
 
       case 'reply': {
@@ -177,6 +243,10 @@ module.exports = async (req, res) => {
 
         if (!msg_id || !reply) {
           return res.status(400).json({ success: false, error: 'Invalid parameters' });
+        }
+
+        if (reply.length > 2000) {
+          return res.status(400).json({ success: false, error: 'Reply too long (max 2000 characters)' });
         }
 
         const updated = await supabaseFetch(`messages?id=eq.${msg_id}`, {
@@ -201,6 +271,7 @@ module.exports = async (req, res) => {
           sendTelegramNotification(tgMsg);
         }
 
+        console.log(`[${new Date().toISOString()}] Reply sent to: ${msg_id}`);
         return res.status(200).json({ success: true, message: 'Reply sent' });
       }
 
@@ -211,7 +282,7 @@ module.exports = async (req, res) => {
           return res.status(401).json({ success: false, error: 'Unauthorized' });
         }
 
-        const messages = await supabaseFetch('messages');
+        const messages = await supabaseFetch('messages?select=created_at,status');
         const today = new Date().toISOString().split('T')[0];
         const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -220,8 +291,8 @@ module.exports = async (req, res) => {
           pending: messages.filter(m => m.status === 'pending').length,
           replied: messages.filter(m => m.status === 'replied').length,
           resolved: messages.filter(m => m.status === 'resolved').length,
-          today: messages.filter(m => m.created_at.startsWith(today)).length,
-          week: messages.filter(m => m.created_at >= weekAgo).length
+          today: messages.filter(m => m.created_at && m.created_at.startsWith(today)).length,
+          week: messages.filter(m => m.created_at && m.created_at >= weekAgo).length
         };
 
         return res.status(200).json({ success: true, stats });
@@ -242,11 +313,47 @@ module.exports = async (req, res) => {
         return res.status(200).json({ success: true });
       }
 
+      case 'ping': {
+        // Health check endpoint
+        return res.status(200).json({
+          success: true,
+          status: 'ok',
+          timestamp: new Date().toISOString(),
+          hasSupabase: !!(CONFIG.supabaseUrl && CONFIG.supabaseKey)
+        });
+      }
+
       default:
         return res.status(400).json({ success: false, error: 'Unknown action' });
     }
   } catch (error) {
-    console.error('API Error:', error);
-    return res.status(500).json({ success: false, error: error.message || 'Internal server error' });
+    console.error(`[${new Date().toISOString()}] API Error:`, error);
+
+    // Return more helpful error messages
+    const errorMessage = error.message || 'Internal server error';
+
+    // Check for specific error types
+    if (errorMessage.includes('SUPABASE_URL') || errorMessage.includes('environment variables')) {
+      return res.status(500).json({
+        success: false,
+        error: 'Database not configured. Please contact the administrator.'
+      });
+    }
+
+    if (errorMessage.includes('relation') && errorMessage.includes('does not exist')) {
+      return res.status(500).json({
+        success: false,
+        error: 'Database table not found. Please run the database setup script.'
+      });
+    }
+
+    if (errorMessage.includes('Invalid JWT') || errorMessage.includes('401')) {
+      return res.status(500).json({
+        success: false,
+        error: 'Database authentication failed. Please check API keys.'
+      });
+    }
+
+    return res.status(500).json({ success: false, error: errorMessage });
   }
 };

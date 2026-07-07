@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-    :root{--bg:#1a1a2e;--card:#2a2a4a;--accent:#5fb9b0;--accent-light:#7dd3cb;--gold:#e8c87a;--purple:#a78bfa;--text:#f0f0f5;--text-soft:#a0a0b5}
+    :root{--bg:#1a1a2e;--card:#2a2a4a;--accent:#5fb9b0;--accent-light:#7dd3cb;--gold:#e8c87a;--purple:#a78bfa;--text:#f0f0f5;--text-soft:#a0a0b5;--error:#ff6b6b;--success:#4ade80}
     body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
     .header{background:#232342;border-bottom:1px solid rgba(255,255,255,0.06);padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
     .logo{display:flex;align-items:center;gap:0.6rem}
@@ -17,53 +17,64 @@
     .header-right{display:flex;align-items:center;gap:1rem}
     .status{display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;color:var(--text-soft);background:rgba(95,185,176,0.1);padding:0.4rem 0.8rem;border-radius:20px}
     .status-dot{width:8px;height:8px;background:var(--accent);border-radius:50%;animation:pulse 2s infinite}
+    .status.error{background:rgba(255,107,107,0.1)}
+    .status.error .status-dot{background:var(--error);animation:none}
     @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
-    .btn{padding:0.5rem 1rem;border:none;border-radius:8px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit}
+    .btn{padding:0.5rem 1rem;border:none;border-radius:8px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s}
     .btn-secondary{background:rgba(255,255,255,0.05);color:var(--text);border:1px solid rgba(255,255,255,0.1)}
     .btn-secondary:hover{background:rgba(255,255,255,0.1)}
     .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-light));color:var(--bg)}
     .btn-primary:hover{transform:translateY(-1px)}
+    .btn-danger{background:rgba(255,107,107,0.15);color:var(--error);border:1px solid rgba(255,107,107,0.3)}
+    .btn-danger:hover{background:rgba(255,107,107,0.25)}
+    .btn:disabled{opacity:0.5;cursor:not-allowed;transform:none!important}
     .main{padding:1.5rem;max-width:1200px;margin:0 auto}
     .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin-bottom:1.5rem}
     .stat{background:var(--card);border:1px solid rgba(255,255,255,0.06);border-radius:14px;padding:1.2rem}
     .stat-label{font-size:0.7rem;font-weight:600;text-transform:uppercase;color:var(--text-soft);margin-bottom:0.4rem}
     .stat-value{font-family:'Quicksand',sans-serif;font-size:1.8rem;font-weight:700}
-    .stat-value.total{color:var(--purple)}.stat-value.pending{color:var(--gold)}.stat-value.replied{color:var(--accent)}
+    .stat-value.total{color:var(--purple)}.stat-value.pending{color:var(--gold)}.stat-value.replied{color:var(--accent)}.stat-value.error{color:var(--error)}
     .filters{display:flex;gap:0.6rem;margin-bottom:1.5rem;flex-wrap:wrap}
     .filter-btn{padding:0.5rem 1rem;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:50px;color:var(--text-soft);font-size:0.75rem;font-weight:600;cursor:pointer;font-family:inherit}
     .filter-btn:hover{background:rgba(255,255,255,0.06);color:var(--text)}
     .filter-btn.active{background:linear-gradient(135deg,var(--accent),var(--accent-light));color:var(--bg);border-color:transparent}
+    .search-box{margin-bottom:1rem}
+    .search-box input{width:100%;max-width:300px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:0.6rem 1rem;color:var(--text);font-size:0.85rem}
+    .search-box input:focus{outline:none;border-color:var(--accent)}
     .messages{display:flex;flex-direction:column;gap:1rem}
     .message{background:var(--card);border:1px solid rgba(255,255,255,0.06);border-radius:14px;overflow:hidden}
-    .message.pending{border-left:3px solid var(--gold)}.message.replied{border-left:3px solid var(--accent)}
+    .message.pending{border-left:3px solid var(--gold)}.message.replied{border-left:3px solid var(--accent)}.message.resolved{border-left:3px solid var(--purple)}
     .message-header{display:flex;align-items:center;justify-content:space-between;padding:1rem 1.2rem;border-bottom:1px solid rgba(255,255,255,0.04)}
-    .message-meta{display:flex;align-items:center;gap:1rem}
+    .message-meta{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
     .message-player{font-weight:600;font-size:0.95rem}
     .message-uid{font-size:0.75rem;color:var(--text-soft);background:rgba(255,255,255,0.05);padding:0.2rem 0.5rem;border-radius:4px;font-family:monospace}
-    .message-source{font-size:0.65rem;text-transform:uppercase}
+    .message-source{font-size:0.65rem;text-transform:uppercase;font-weight:600}
     .message-source.web{color:var(--accent)}.message-source.telegram{color:var(--purple)}
     .message-status{font-size:0.65rem;font-weight:600;text-transform:uppercase;padding:0.25rem 0.6rem;border-radius:20px}
     .message.pending .message-status{background:rgba(232,200,122,0.15);color:var(--gold)}
     .message.replied .message-status{background:rgba(95,185,176,0.15);color:var(--accent)}
+    .message.resolved .message-status{background:rgba(167,139,250,0.15);color:var(--purple)}
     .message-body{padding:1rem 1.2rem}
-    .message-content{font-size:0.85rem;line-height:1.6;margin-bottom:0.8rem}
+    .message-content{font-size:0.85rem;line-height:1.6;margin-bottom:0.8rem;white-space:pre-wrap}
     .message-contact{font-size:0.75rem;color:var(--text-soft);margin-bottom:0.8rem}
     .message-reply{background:rgba(95,185,176,0.08);border:1px solid rgba(95,185,176,0.15);border-radius:8px;padding:0.8rem}
     .message-reply-label{font-size:0.65rem;font-weight:600;color:var(--accent);margin-bottom:0.3rem}
-    .message-reply-content{font-size:0.8rem;line-height:1.5}
-    .message-footer{display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1.2rem;background:rgba(255,255,255,0.02)}
+    .message-reply-content{font-size:0.8rem;line-height:1.5;white-space:pre-wrap}
+    .message-footer{display:flex;align-items:center;justify-content:space-between;padding:0.8rem 1.2rem;background:rgba(255,255,255,0.02);gap:1rem;flex-wrap:wrap}
     .message-time{font-size:0.7rem;color:var(--text-soft)}
+    .message-actions{display:flex;gap:0.5rem;flex-wrap:wrap}
     .message-actions .btn{padding:0.4rem 0.8rem;font-size:0.7rem}
     .modal{position:fixed;inset:0;background:rgba(0,0,0,0.8);display:none;align-items:center;justify-content:center;z-index:1000;padding:1rem}
     .modal.show{display:flex}
-    .modal-content{background:var(--card);border:1px solid rgba(255,255,255,0.1);border-radius:16px;width:100%;max-width:480px}
+    .modal-content{background:var(--card);border:1px solid rgba(255,255,255,0.1);border-radius:16px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto}
     .modal-header{display:flex;align-items:center;justify-content:space-between;padding:1.2rem;border-bottom:1px solid rgba(255,255,255,0.06)}
     .modal-title{font-family:'Quicksand',sans-serif;font-size:1rem;font-weight:700}
     .modal-close{width:32px;height:32px;background:rgba(255,255,255,0.05);border:none;border-radius:8px;color:var(--text-soft);cursor:pointer;font-size:1.2rem}
+    .modal-close:hover{background:rgba(255,255,255,0.1)}
     .modal-body{padding:1.2rem}
     .modal-original{background:rgba(255,255,255,0.03);border-radius:10px;padding:1rem;margin-bottom:1rem}
     .modal-original-label{font-size:0.7rem;font-weight:600;color:var(--text-soft);margin-bottom:0.3rem}
-    .modal-original-content{font-size:0.85rem;line-height:1.5}
+    .modal-original-content{font-size:0.85rem;line-height:1.5;white-space:pre-wrap}
     .form-group{margin-bottom:1rem}
     .form-group label{display:block;font-size:0.75rem;font-weight:600;color:var(--text-soft);margin-bottom:0.4rem}
     .form-group textarea{width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:0.8rem;color:var(--text);font-size:0.85rem;font-family:inherit;resize:vertical;min-height:100px}
@@ -77,9 +88,12 @@
     .login input{width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:0.9rem;color:var(--text);font-size:1rem;font-family:inherit;text-align:center;margin-bottom:1rem}
     .login input:focus{outline:none;border-color:var(--accent)}
     .login .btn{width:100%;padding:1rem}
+    .login-error{background:rgba(255,107,107,0.15);border:1px solid rgba(255,107,107,0.3);color:#ff9f9f;padding:0.75rem;border-radius:10px;font-size:0.8rem;margin-bottom:1rem;display:none}
+    .login-error.show{display:block}
     .empty{text-align:center;padding:3rem;color:var(--text-soft)}
     .empty-icon{font-size:3rem;margin-bottom:1rem;opacity:0.4}
     .empty h3{font-family:'Quicksand',sans-serif;font-size:1rem;margin-bottom:0.3rem}
+    .empty p{font-size:0.8rem;margin-bottom:1rem}
     .loading{display:flex;align-items:center;justify-content:center;padding:3rem}
     .spinner{width:36px;height:36px;border:3px solid rgba(95,185,176,0.2);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
@@ -87,19 +101,32 @@
     .ref-id{font-family:monospace;font-size:0.7rem;color:var(--text-soft)}
     .toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--card);border:1px solid rgba(95,185,176,0.3);border-radius:10px;padding:1rem 1.2rem;display:flex;align-items:center;gap:0.6rem;box-shadow:0 8px 30px rgba(0,0,0,0.3);transform:translateY(100px);opacity:0;transition:all 0.3s;z-index:1001}
     .toast.show{transform:translateY(0);opacity:1}
+    .toast.error{border-color:rgba(255,107,107,0.3)}
     .toast-icon{width:24px;height:24px;background:rgba(95,185,176,0.2);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--accent)}
+    .toast.error .toast-icon{background:rgba(255,107,107,0.2);color:var(--error)}
+    .error-banner{background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:10px;padding:1rem;margin-bottom:1rem;display:none}
+    .error-banner.show{display:block}
+    .error-banner h3{color:var(--error);font-size:0.9rem;margin-bottom:0.5rem}
+    .error-banner p{font-size:0.8rem;color:var(--text-soft)}
+    .error-banner code{display:block;background:rgba(0,0,0,0.3);padding:0.5rem;border-radius:5px;font-size:0.7rem;margin-top:0.5rem;word-break:break-all}
     @media(max-width:768px){.stats{grid-template-columns:repeat(2,1fr)}.message-header{flex-direction:column;align-items:flex-start;gap:0.8rem}.message-footer{flex-direction:column;gap:0.8rem}.message-actions{width:100%}.message-actions .btn{flex:1}}
   </style>
 </head>
 <body>
+  <div class="error-banner" id="errorBanner">
+    <h3>⚠️ Connection Error</h3>
+    <p id="errorBannerMsg">Could not connect to the server.</p>
+  </div>
+
   <div class="login" id="loginScreen">
     <div class="login-card">
       <div class="login-icon">✨</div>
       <h1>Admin</h1>
       <p>Enter your password to continue</p>
+      <div class="login-error" id="loginError">Invalid password</div>
       <form id="loginForm">
         <input type="password" id="tokenInput" placeholder="Password">
-        <button type="submit" class="btn btn-primary">Continue</button>
+        <button type="submit" class="btn btn-primary" id="loginBtn">Continue</button>
       </form>
     </div>
   </div>
@@ -111,7 +138,7 @@
         <span>Support Admin</span>
       </div>
       <div class="header-right">
-        <div class="status"><span class="status-dot"></span><span>Live</span></div>
+        <div class="status" id="statusIndicator"><span class="status-dot"></span><span>Live</span></div>
         <button class="btn btn-secondary" id="logoutBtn">Logout</button>
       </div>
     </header>
@@ -127,7 +154,11 @@
         <button class="filter-btn active" data-filter="all">All</button>
         <button class="filter-btn" data-filter="pending">Pending</button>
         <button class="filter-btn" data-filter="replied">Replied</button>
+        <button class="filter-btn" data-filter="resolved">Resolved</button>
         <button class="filter-btn" data-filter="web">Web Only</button>
+      </div>
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="🔍 Search by name, UID, or message...">
       </div>
       <div class="messages" id="messagesList"><div class="loading"><div class="spinner"></div></div></div>
     </main>
@@ -137,7 +168,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <span class="modal-title">Reply to Message</span>
-        <button class="modal-close" id="closeModalBtn">x</button>
+        <button class="modal-close" id="closeModalBtn">×</button>
       </div>
       <div class="modal-body">
         <div class="modal-original">
@@ -166,26 +197,110 @@
     let token = localStorage.getItem('admin_token') || '';
     let messages = [];
     let currentFilter = 'all';
+    let searchQuery = '';
     let currentReplyId = null;
 
     const loginScreen = document.getElementById('loginScreen');
     const dashboard = document.getElementById('dashboard');
     const messagesList = document.getElementById('messagesList');
     const replyModal = document.getElementById('replyModal');
+    const loginError = document.getElementById('loginError');
+    const loginBtn = document.getElementById('loginBtn');
+    const statusIndicator = document.getElementById('statusIndicator');
+    const errorBanner = document.getElementById('errorBanner');
 
     function init() {
-      if (token) { showDashboard(); loadStats(); loadMessages(); }
-      setInterval(() => { if (token && !replyModal.classList.contains('show')) { loadStats(); loadMessages(); } }, 30000);
+      if (token) {
+        showDashboard();
+        loadStats();
+        loadMessages();
+      }
+      // Auto-refresh every 30 seconds
+      setInterval(() => {
+        if (token && !replyModal.classList.contains('show')) {
+          loadStats();
+          loadMessages();
+        }
+      }, 30000);
     }
 
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    function showError(msg) {
+      loginError.textContent = msg;
+      loginError.classList.add('show');
+    }
+
+    function clearError() {
+      loginError.classList.remove('show');
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const toastIcon = toast.querySelector('.toast-icon');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('error');
+      if (isError) {
+        toast.classList.add('error');
+        toastIcon.textContent = '×';
+      } else {
+        toastIcon.textContent = '✓';
+      }
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    function setStatus(isError, msg = null) {
+      if (isError) {
+        statusIndicator.classList.add('error');
+        statusIndicator.querySelector('span').textContent = msg || 'Error';
+      } else {
+        statusIndicator.classList.remove('error');
+        statusIndicator.querySelector('span').textContent = 'Live';
+      }
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      token = document.getElementById('tokenInput').value.trim();
-      if (!token) return;
-      localStorage.setItem('admin_token', token);
-      showDashboard();
-      loadStats();
-      loadMessages();
+      clearError();
+      const inputToken = document.getElementById('tokenInput').value.trim();
+
+      if (!inputToken) {
+        showError('Please enter a password');
+        return;
+      }
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'Loading...';
+
+      // Temporarily store and test the token
+      token = inputToken;
+
+      try {
+        const r = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get_stats', token })
+        });
+        const d = await r.json();
+
+        if (d.success) {
+          localStorage.setItem('admin_token', token);
+          showDashboard();
+          loadStats();
+          loadMessages();
+          setStatus(false);
+        } else {
+          showError(d.error || 'Invalid password');
+          token = '';
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'Continue';
+        }
+      } catch (error) {
+        console.error('Login error:', error);
+        showError('Connection error. Please check your internet.');
+        token = '';
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Continue';
+      }
     });
 
     document.getElementById('logoutBtn').addEventListener('click', () => {
@@ -193,11 +308,14 @@
       localStorage.removeItem('admin_token');
       loginScreen.classList.remove('hidden');
       dashboard.classList.add('hidden');
+      errorBanner.classList.remove('show');
     });
 
     function showDashboard() {
       loginScreen.classList.add('hidden');
       dashboard.classList.remove('hidden');
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Continue';
     }
 
     async function loadStats() {
@@ -208,14 +326,26 @@
           body: JSON.stringify({ action: 'get_stats', token })
         });
         const d = await r.json();
+
         if (d.success) {
           document.getElementById('statTotal').textContent = d.stats.total;
           document.getElementById('statPending').textContent = d.stats.pending;
           document.getElementById('statReplied').textContent = d.stats.replied;
           document.getElementById('statToday').textContent = d.stats.today;
           document.getElementById('statWeek').textContent = d.stats.week;
+          setStatus(false);
+          errorBanner.classList.remove('show');
+        } else {
+          if (d.error === 'Unauthorized') {
+            showToast('Session expired. Please login again.', true);
+            document.getElementById('logoutBtn').click();
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+        setStatus(true, 'Offline');
+        errorBanner.classList.add('show');
+        document.getElementById('errorBannerMsg').textContent = 'Could not connect to the server. Messages may not load.';
+      }
     }
 
     async function loadMessages() {
@@ -227,61 +357,87 @@
           body: JSON.stringify({ action: 'get_messages', token })
         });
         const d = await r.json();
-        if (d.success) { messages = d.messages; renderMessages(); }
-        else { messagesList.innerHTML = '<div class="empty"><div class="empty-icon">Error</div><h3>Could not load messages</h3></div>'; }
-      } catch (e) { messagesList.innerHTML = '<div class="empty"><div class="empty-icon">Error</div><h3>Connection error</h3></div>'; }
+
+        if (d.success) {
+          messages = d.messages || [];
+          renderMessages();
+          setStatus(false);
+        } else {
+          messagesList.innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div><h3>Could not load messages</h3><p>' + (d.error || 'Unknown error') + '</p></div>';
+        }
+      } catch (e) {
+        messagesList.innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div><h3>Connection error</h3><p>Could not load messages. Please refresh the page.</p></div>';
+      }
     }
 
     function renderMessages() {
       let filtered = messages;
-      if (currentFilter === 'pending') filtered = messages.filter(m => m.status === 'pending');
-      else if (currentFilter === 'replied') filtered = messages.filter(m => m.status === 'replied');
-      else if (currentFilter === 'web') filtered = messages.filter(m => m.sender_type === 'web');
+
+      // Apply status filter
+      if (currentFilter === 'pending') filtered = filtered.filter(m => m.status === 'pending');
+      else if (currentFilter === 'replied') filtered = filtered.filter(m => m.status === 'replied');
+      else if (currentFilter === 'resolved') filtered = filtered.filter(m => m.status === 'resolved');
+      else if (currentFilter === 'web') filtered = filtered.filter(m => m.sender_type === 'web');
+
+      // Apply search filter
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        filtered = filtered.filter(m =>
+          (m.player_name && m.player_name.toLowerCase().includes(q)) ||
+          (m.uid && m.uid.toLowerCase().includes(q)) ||
+          (m.message && m.message.toLowerCase().includes(q))
+        );
+      }
 
       if (filtered.length === 0) {
-        messagesList.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><h3>No messages yet</h3></div>';
+        messagesList.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><h3>No messages found</h3><p>Try adjusting your filters or search query.</p></div>';
         return;
       }
 
       messagesList.innerHTML = filtered.map(msg => {
-        const esc = (t) => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
-        const date = new Date(msg.created_at);
+        const esc = (t) => { if (!t) return ''; const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+        const date = msg.created_at ? new Date(msg.created_at) : new Date();
         const diff = Date.now() - date;
         let timeAgo = 'Just now';
         if (diff > 60000) timeAgo = Math.floor(diff / 60000) + 'm ago';
         if (diff > 3600000) timeAgo = Math.floor(diff / 3600000) + 'h ago';
         if (diff > 86400000) timeAgo = Math.floor(diff / 86400000) + 'd ago';
 
-        return '<div class="message ' + msg.status + '">' +
+        return '<div class="message ' + (msg.status || 'pending') + '">' +
           '<div class="message-header">' +
             '<div class="message-meta">' +
               '<span class="message-player">' + esc(msg.player_name) + '</span>' +
               '<span class="message-uid">UID: ' + esc(msg.uid) + '</span>' +
-              '<span class="message-source ' + msg.sender_type + '">' + (msg.sender_type === 'web' ? 'Web' : 'TG') + '</span>' +
+              '<span class="message-source ' + (msg.sender_type || 'web') + '">' + ((msg.sender_type || 'web') === 'web' ? 'Web' : 'TG') + '</span>' +
             '</div>' +
-            '<span class="message-status">' + msg.status + '</span>' +
+            '<span class="message-status">' + (msg.status || 'pending') + '</span>' +
           '</div>' +
           '<div class="message-body">' +
             '<div class="message-content">' + esc(msg.message) + '</div>' +
-            (msg.contact_method ? '<div class="message-contact">Contact: ' + esc(msg.contact_method) + '</div>' : '') +
-            (msg.reply ? '<div class="message-reply"><div class="message-reply-label">Aquilonia Reply</div><div class="message-reply-content">' + esc(msg.reply) + '</div></div>' : '') +
+            (msg.contact_method ? '<div class="message-contact">📧 Contact: ' + esc(msg.contact_method) + '</div>' : '') +
+            (msg.reply ? '<div class="message-reply"><div class="message-reply-label">💜 Aquilonia Reply</div><div class="message-reply-content">' + esc(msg.reply) + '</div></div>' : '') +
           '</div>' +
           '<div class="message-footer">' +
-            '<span class="message-time">' + timeAgo + ' • <span class="ref-id">#' + msg.id + '</span></span>' +
+            '<span class="message-time">' + timeAgo + ' • <span class="ref-id">#' + (msg.id ? msg.id.slice(0, 8) : 'N/A') + '</span></span>' +
             '<div class="message-actions">' +
-              (msg.status === 'pending' ? '<button class="btn btn-primary" data-id="' + msg.id + '" data-msg="' + esc(msg.message) + '">Reply</button>' : '') +
+              (msg.status === 'pending' ? '<button class="btn btn-primary btn-reply" data-id="' + esc(msg.id) + '" data-msg="' + esc(msg.message) + '">Reply</button>' : '') +
+              (msg.status !== 'resolved' ? '<button class="btn btn-danger btn-resolve" data-id="' + esc(msg.id) + '">Resolve</button>' : '') +
             '</div>' +
           '</div>' +
         '</div>';
       }).join('');
 
-      document.querySelectorAll('.message-actions .btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          openModal(btn.dataset.id, btn.dataset.msg);
-        });
+      // Attach event listeners
+      document.querySelectorAll('.btn-reply').forEach(btn => {
+        btn.addEventListener('click', () => openModal(btn.dataset.id, btn.dataset.msg));
+      });
+
+      document.querySelectorAll('.btn-resolve').forEach(btn => {
+        btn.addEventListener('click', () => resolveMessage(btn.dataset.id));
       });
     }
 
+    // Filter buttons
     document.querySelectorAll('.filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
@@ -291,27 +447,40 @@
       });
     });
 
+    // Search
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim();
+      renderMessages();
+    });
+
     function openModal(id, original) {
       currentReplyId = id;
-      document.getElementById('modalOriginal').textContent = original;
+      document.getElementById('modalOriginal').textContent = original || 'No message content';
       document.getElementById('replyText').value = '';
       replyModal.classList.add('show');
+      document.getElementById('replyText').focus();
     }
 
-    document.getElementById('closeModalBtn').addEventListener('click', () => {
+    function closeModal() {
       replyModal.classList.remove('show');
       currentReplyId = null;
-    });
+    }
 
-    document.getElementById('cancelReplyBtn').addEventListener('click', () => {
-      replyModal.classList.remove('show');
-      currentReplyId = null;
-    });
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('cancelReplyBtn').addEventListener('click', closeModal);
 
     document.getElementById('sendReplyBtn').addEventListener('click', async () => {
       if (!currentReplyId) return;
       const reply = document.getElementById('replyText').value.trim();
-      if (!reply) { showToast('Please type a reply'); return; }
+      if (!reply) {
+        showToast('Please type a reply', true);
+        return;
+      }
+
+      const sendBtn = document.getElementById('sendReplyBtn');
+      sendBtn.disabled = true;
+      sendBtn.textContent = 'Sending...';
+
       try {
         const r = await fetch(API_URL, {
           method: 'POST',
@@ -319,21 +488,59 @@
           body: JSON.stringify({ action: 'reply', token, msg_id: currentReplyId, reply })
         });
         const d = await r.json();
+
         if (d.success) {
-          replyModal.classList.remove('show');
-          showToast('Reply sent! Aquilonia is happy!');
+          closeModal();
+          showToast('Reply sent! 💜');
           loadStats();
           loadMessages();
-        } else { showToast('Error sending reply'); }
-      } catch (e) { showToast('Connection error'); }
+        } else {
+          showToast(d.error || 'Error sending reply', true);
+        }
+      } catch (e) {
+        showToast('Connection error', true);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send Reply';
+      }
     });
 
-    function showToast(msg) {
-      const toast = document.getElementById('toast');
-      document.getElementById('toastMessage').textContent = msg;
-      toast.classList.add('show');
-      setTimeout(() => toast.classList.remove('show'), 3000);
+    async function resolveMessage(msgId) {
+      if (!confirm('Mark this message as resolved?')) return;
+
+      try {
+        const r = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'resolve', token, msg_id: msgId })
+        });
+        const d = await r.json();
+
+        if (d.success) {
+          showToast('Message resolved ✓');
+          loadStats();
+          loadMessages();
+        } else {
+          showToast(d.error || 'Error resolving message', true);
+        }
+      } catch (e) {
+        showToast('Connection error', true);
+      }
     }
+
+    // Close modal on escape
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && replyModal.classList.contains('show')) {
+        closeModal();
+      }
+    });
+
+    // Close modal on backdrop click
+    replyModal.addEventListener('click', (e) => {
+      if (e.target === replyModal) {
+        closeModal();
+      }
+    });
 
     init();
   </script>
