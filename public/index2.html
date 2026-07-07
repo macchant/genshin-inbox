@@ -6,6 +6,14 @@
   <title>Support - Let's Play!</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Google reCAPTCHA v2 -->
+  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <style>
+    .g-recaptcha { transform-origin: left top; margin-bottom: 1rem; }
+    @media (max-width: 480px) {
+      .g-recaptcha { transform: scale(0.85); }
+    }
+  </style>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -20,6 +28,7 @@
       --purple: #a78bfa;
       --text: #f0f0f5;
       --text-soft: #a0a0b5;
+      --error: #ff6b6b;
     }
 
     body {
@@ -250,6 +259,7 @@
       color: var(--text-soft);
       margin-bottom: 0.4rem;
     }
+    .form-group label .required { color: var(--error); }
     .form-group input,
     .form-group textarea {
       width: 100%;
@@ -261,6 +271,11 @@
       color: var(--text);
       font-family: inherit;
       transition: all 0.3s;
+    }
+    .form-group input.error,
+    .form-group textarea.error {
+      border-color: var(--error);
+      box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.15);
     }
     .form-group input::placeholder,
     .form-group textarea::placeholder { color: var(--text-soft); opacity: 0.5; }
@@ -297,6 +312,93 @@
       box-shadow: 0 8px 25px rgba(95, 185, 176, 0.35);
     }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    /* CAPTCHA Styles */
+    .captcha-container {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .captcha-label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      margin-bottom: 0.75rem;
+    }
+
+    .captcha-label svg {
+      width: 16px;
+      height: 16px;
+      fill: var(--accent);
+    }
+
+    .captcha-question {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .captcha-question span {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .captcha-input {
+      width: 80px !important;
+      text-align: center;
+      font-size: 1.1rem !important;
+      font-weight: 600;
+    }
+
+    .captcha-refresh {
+      background: rgba(255,255,255,0.05);
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .captcha-refresh:hover {
+      background: rgba(255,255,255,0.1);
+    }
+
+    .captcha-refresh svg {
+      width: 18px;
+      height: 18px;
+      fill: var(--text-soft);
+    }
+
+    .captcha-error {
+      color: var(--error);
+      font-size: 0.75rem;
+      margin-top: 0.5rem;
+      display: none;
+    }
+
+    .captcha-error.show { display: block; }
+
+    /* Honeypot - hidden from users */
+    .hp-field {
+      position: absolute;
+      left: -9999px;
+      top: -9999px;
+      opacity: 0;
+      height: 0;
+      width: 0;
+      pointer-events: none;
+    }
 
     /* Success */
     .success { display: none; text-align: center; padding: 1rem 0; }
@@ -356,6 +458,8 @@
     @media (max-width: 480px) {
       .form-row { grid-template-columns: 1fr; }
       .banner { flex-direction: column; text-align: center; }
+      .captcha-question { flex-direction: column; align-items: flex-start; }
+      .captcha-input { width: 100% !important; }
     }
   </style>
 </head>
@@ -407,22 +511,49 @@
         <div class="error" id="errorMsg"></div>
 
         <form id="supportForm">
+          <!-- Honeypot - invisible to humans -->
+          <div class="hp-field" aria-hidden="true">
+            <input type="text" name="website" tabindex="-1" autocomplete="off">
+          </div>
+
           <div class="form-row">
             <div class="form-group">
-              <label for="playerName">Name</label>
-              <input type="text" id="playerName" placeholder="YourName" required maxlength="30">
+              <label for="playerName">Name <span class="required">*</span></label>
+              <input type="text" id="playerName" placeholder="YourName" required maxlength="30" autocomplete="off">
             </div>
             <div class="form-group">
-              <label for="uid">UID</label>
-              <input type="text" id="uid" placeholder="123456" required pattern="[0-9]+" minlength="4" maxlength="20">
+              <label for="uid">UID <span class="required">*</span></label>
+              <input type="text" id="uid" placeholder="123456" required pattern="[0-9]+" minlength="4" maxlength="20" autocomplete="off">
             </div>
           </div>
 
           <div class="form-group">
-            <label for="message">What's up?</label>
+            <label for="message">What's up? <span class="required">*</span></label>
             <textarea id="message" placeholder="Tell us what's going on..." required maxlength="500"></textarea>
             <div class="char-count"><span id="charCount">0</span>/500</div>
           </div>
+
+          <!-- CAPTCHA -->
+          <div class="captcha-container">
+            <div class="captcha-label">
+              <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
+              Quick verification <span style="opacity:0.6">(proves you're human)</span>
+            </div>
+            <div class="captcha-question">
+              <span id="captchaNum1">--</span>
+              <span>+</span>
+              <span id="captchaNum2">--</span>
+              <span>=</span>
+              <input type="text" id="captchaAnswer" class="captcha-input" placeholder="?" autocomplete="off">
+              <button type="button" class="captcha-refresh" id="captchaRefreshBtn" title="Refresh">
+                <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+              </button>
+            </div>
+            <div class="captcha-error" id="captchaError">Incorrect answer, please try again</div>
+          </div>
+
+          <!-- Google reCAPTCHA v2 -->
+          <div class="g-recaptcha" id="recaptchaContainer" data-sitekey="" style="margin-bottom: 1rem;"></div>
 
           <button type="submit" class="btn" id="submitBtn">✨ Send Message</button>
         </form>
@@ -448,6 +579,51 @@
   </div>
 
   <script>
+    // ============================================
+    // ANTI-BOT PROTECTION
+    // ============================================
+
+    // CAPTCHA - Server-side token system
+    let captchaToken = '';
+    let captchaAnswer = 0;
+
+    async function fetchNewCaptcha() {
+      try {
+        const response = await fetch('/api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get_captcha' })
+        });
+        const data = await response.json();
+        if (data.success) {
+          captchaToken = data.captchaToken;
+          document.getElementById('captchaNum1').textContent = data.num1;
+          document.getElementById('captchaNum2').textContent = data.num2;
+          document.getElementById('captchaAnswer').value = '';
+          document.getElementById('captchaAnswer').classList.remove('error');
+          document.getElementById('captchaError').classList.remove('show');
+        }
+      } catch (error) {
+        console.error('Failed to fetch CAPTCHA:', error);
+      }
+    }
+
+    // Initialize CAPTCHA on page load
+    fetchNewCaptcha();
+
+    // CAPTCHA refresh button
+    document.getElementById('captchaRefreshBtn').addEventListener('click', () => {
+      fetchNewCaptcha();
+    });
+
+    // Timing check
+    const formLoadTime = Date.now();
+    const MIN_FORM_TIME = 3000; // 3 seconds minimum
+
+    // Check if reCAPTCHA is configured
+    const RECAPTCHA_ENABLED = document.getElementById('recaptchaContainer').dataset.sitekey !== '';
+
+    // Form elements
     const form = document.getElementById('supportForm');
     const formContent = document.getElementById('formContent');
     const successMsg = document.getElementById('successMsg');
@@ -455,51 +631,152 @@
     const errorMsg = document.getElementById('errorMsg');
     const messageInput = document.getElementById('message');
     const charCount = document.getElementById('charCount');
+    const captchaInput = document.getElementById('captchaAnswer');
 
     messageInput.addEventListener('input', () => {
       charCount.textContent = messageInput.value.length;
     });
 
+    // Clear errors on input
+    [document.getElementById('playerName'), document.getElementById('uid'), messageInput, captchaInput].forEach(el => {
+      el.addEventListener('input', () => {
+        el.classList.remove('error');
+        errorMsg.classList.remove('show');
+        if (el === captchaInput) {
+          document.getElementById('captchaError').classList.remove('show');
+        }
+      });
+    });
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+
       const playerName = document.getElementById('playerName').value.trim();
       const uid = document.getElementById('uid').value.trim();
       const message = document.getElementById('message').value.trim();
+      const honeypot = document.querySelector('input[name="website"]').value;
+      const userCaptchaAnswer = document.getElementById('captchaAnswer').value.trim();
 
-      if (!playerName || !uid || !message) {
-        errorMsg.textContent = 'Please fill in all fields';
-        errorMsg.classList.add('show');
+      // ============================================
+      // ANTI-BOT CHECKS
+      // ============================================
+
+      // Check 1: Honeypot
+      if (honeypot) {
+        console.log('Bot detected: honeypot filled');
+        showSuccessFake();
         return;
       }
 
+      // Check 2: CAPTCHA
+      if (!userCaptchaAnswer) {
+        document.getElementById('captchaAnswer').classList.add('error');
+        document.getElementById('captchaError').textContent = 'Please answer the math question';
+        document.getElementById('captchaError').classList.add('show');
+        document.getElementById('captchaAnswer').focus();
+        return;
+      }
+
+      // Check 3: Timing
+      const timeTaken = Date.now() - formLoadTime;
+      if (timeTaken < MIN_FORM_TIME) {
+        console.log('Bot detected: form filled too quickly');
+        showSuccessFake();
+        return;
+      }
+
+      // ============================================
+      // VALIDATION
+      // ============================================
+
+      let hasError = false;
+
+      if (!playerName) {
+        document.getElementById('playerName').classList.add('error');
+        hasError = true;
+      }
+
+      if (!uid || uid.length < 4) {
+        document.getElementById('uid').classList.add('error');
+        hasError = true;
+      }
+
+      if (!message) {
+        messageInput.classList.add('error');
+        hasError = true;
+      }
+
+      if (hasError) {
+        showError('Please fill in all required fields');
+        return;
+      }
+
+      // ============================================
+      // SUBMIT
+      // ============================================
+
       submitBtn.disabled = true;
       submitBtn.textContent = 'Sending...';
-      errorMsg.classList.remove('show');
+      hideError();
 
       try {
+        // Get reCAPTCHA response if enabled
+        let recaptchaToken = '';
+        if (RECAPTCHA_ENABLED && typeof grecaptcha !== 'undefined') {
+          recaptchaToken = grecaptcha.getResponse();
+        }
+
         const response = await fetch('/api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'submit', playerName, uid, message })
+          body: JSON.stringify({
+            action: 'submit',
+            playerName,
+            uid,
+            message,
+            contactMethod: '',
+            captchaToken,
+            captchaAnswer: userCaptchaAnswer,
+            recaptchaToken
+          })
         });
         const data = await response.json();
+
+        // Reset reCAPTCHA if it was used
+        if (RECAPTCHA_ENABLED && typeof grecaptcha !== 'undefined') {
+          grecaptcha.reset();
+        }
 
         if (data.success) {
           formContent.classList.add('hidden');
           successMsg.classList.add('show');
         } else {
-          errorMsg.textContent = data.error || 'Something went wrong';
-          errorMsg.classList.add('show');
+          showError(data.error || 'Something went wrong');
           submitBtn.disabled = false;
           submitBtn.textContent = '✨ Send Message';
+          fetchNewCaptcha();
         }
       } catch (error) {
-        errorMsg.textContent = 'Connection error. Try again?';
-        errorMsg.classList.add('show');
+        console.error('Form submit error:', error);
+        showError('Connection error. Please try again.');
         submitBtn.disabled = false;
         submitBtn.textContent = '✨ Send Message';
       }
     });
+
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorMsg.classList.add('show');
+    }
+
+    function hideError() {
+      errorMsg.classList.remove('show');
+    }
+
+    function showSuccessFake() {
+      formContent.classList.add('hidden');
+      successMsg.classList.add('show');
+    }
   </script>
 </body>
 </html>

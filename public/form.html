@@ -6,6 +6,14 @@
   <title>Support - Send a Message</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Google reCAPTCHA v2 -->
+  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <style>
+    .g-recaptcha { transform-origin: left top; }
+    @media (max-width: 480px) {
+      .g-recaptcha { transform: scale(0.85); }
+    }
+  </style>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -431,6 +439,9 @@
           <div class="captcha-error" id="captchaError">Incorrect answer, please try again</div>
         </div>
 
+        <!-- Google reCAPTCHA v2 -->
+        <div class="g-recaptcha" id="recaptchaContainer" data-sitekey="" style="margin-bottom: 1rem;"></div>
+
         <button type="submit" class="btn" id="submitBtn">
           ✨ Send Message
         </button>
@@ -501,6 +512,9 @@
     // 2. TIMING CHECK - Bot detection
     const formLoadTime = Date.now();
     const MIN_FORM_TIME = 3000; // Minimum 3 seconds to fill form (humans are slow)
+
+    // Check if reCAPTCHA is configured
+    const RECAPTCHA_ENABLED = document.getElementById('recaptchaContainer').dataset.sitekey !== '';
 
     // 3. Form elements
     const form = document.getElementById('supportForm');
@@ -602,6 +616,12 @@
       hideError();
 
       try {
+        // Get reCAPTCHA response if enabled
+        let recaptchaToken = '';
+        if (RECAPTCHA_ENABLED && typeof grecaptcha !== 'undefined') {
+          recaptchaToken = grecaptcha.getResponse();
+        }
+
         const response = await fetch('/api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -612,10 +632,16 @@
             message,
             contactMethod,
             captchaToken, // Server-side validation token
-            captchaAnswer: userCaptchaAnswer // The answer to verify
+            captchaAnswer: userCaptchaAnswer, // The answer to verify
+            recaptchaToken // Google reCAPTCHA token (if configured)
           })
         });
         const data = await response.json();
+
+        // Reset reCAPTCHA if it was used
+        if (RECAPTCHA_ENABLED && typeof grecaptcha !== 'undefined') {
+          grecaptcha.reset();
+        }
 
         if (data.success) {
           formContent.classList.add('hidden');

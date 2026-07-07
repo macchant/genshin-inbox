@@ -9,7 +9,8 @@ const CONFIG = {
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
   telegramAdminChatId: process.env.TELEGRAM_ADMIN_ID || '',
   supabaseUrl: process.env.SUPABASE_URL || '',
-  supabaseKey: process.env.SUPABASE_SERVICE_KEY || '' // Use service key for server-side
+  supabaseKey: process.env.SUPABASE_SERVICE_KEY || '', // Use service key for server-side
+  recaptchaSecretKey: process.env.RECAPTCHA_SECRET_KEY || '' // Google reCAPTCHA v2 secret key
 };
 
 // Rate limiting (in-memory, resets on cold start)
@@ -72,6 +73,30 @@ function verifyCaptchaToken(token, answer) {
     captchaTokens.delete(token); // One-time use
   }
   return isValid;
+}
+
+// Verify Google reCAPTCHA v2 token
+async function verifyRecaptcha(token) {
+  // If no secret key is configured, skip reCAPTCHA verification
+  if (!CONFIG.recaptchaSecretKey) {
+    console.log('reCAPTCHA not configured, skipping verification');
+    return true;
+  }
+
+  if (!token) return false;
+
+  try {
+    const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `secret=${CONFIG.recaptchaSecretKey}&response=${token}`
+    });
+    const data = await response.json();
+    return data.success;
+  } catch (error) {
+    console.error('reCAPTCHA verification error:', error);
+    return false;
+  }
 }
 
 // Supabase fetch helper with better error handling
@@ -159,9 +184,20 @@ module.exports = async (req, res) => {
   try {
     switch (action) {
       case 'submit': {
-        const { playerName, uid, message, contactMethod, captchaToken, captchaAnswer } = payload;
+        const { playerName, uid, message, contactMethod, captchaToken, captchaAnswer, recaptchaToken } = payload;
 
-        // Server-side CAPTCHA validation
+        // Verify reCAPTCHA first (if configured)
+        if (CONFIG.recaptchaSecretKey) {
+          const isHuman = await verifyRecaptcha(recaptchaToken);
+          if (!isHuman) {
+            return res.status(400).json({
+              success: false,
+              error: 'reCAPTCHA verification failed. Please try again.'
+            });
+          }
+        }
+
+        // Server-side math CAPTCHA validation (always required)
         if (!verifyCaptchaToken(captchaToken, captchaAnswer)) {
           return res.status(400).json({
             success: false,
