@@ -1,136 +1,97 @@
-# Genshin Inbox - Support System
+# Aquilonia player support
 
-A beautiful player support inbox system for game servers, built with vanilla HTML/CSS/JS and Supabase.
+[Send a message](https://aquilonia-inbox.aquilonia-inbox.workers.dev/) · [Check your inbox](https://aquilonia-inbox.aquilonia-inbox.workers.dev/#inbox)
 
-## Features
+Aquilonia lets players send support requests and follow up with a private inbox code. Staff can search the queue, reply, resolve requests and reopen conversations. Each conversation has its own history.
 
-- 📬 **Message Submission** - Players can submit support requests
-- 📥 **Inbox Checking** - Players can check their messages and replies
-- 🔐 **Admin Dashboard** - Admin can view, reply to, and manage messages
-- 🔔 **Telegram Notifications** - Get notified of new messages
-- 📊 **Statistics Dashboard** - Track message stats
+A Cloudflare Worker serves the HTML, CSS and JavaScript and handles the API. Cloudflare D1 stores requests and replies. Telegram alerts are optional. The repository uses a placeholder database ID for local development.
 
-## Setup
+## Try locally
 
-### 1. Supabase Setup
+Windows users with Node and npm can open PowerShell in the repository folder and run `./Start-local.ps1`. It installs project dependencies and, for older Node installations, a project-local Node 22.22 under `.wrangler/runtime`. It leaves the system Node installation unchanged. Internet access is needed for the first install.
 
-1. Go to [Supabase](https://supabase.com) and create a new project
-2. Open **SQL Editor** and run the following:
+Alternatively, with Node 22.19+ or current Node 24, run the following from the project directory.
+
+```sh
+npm ci
+npm run setup
+npm test
+npm run dev
+```
+
+Open the URL printed by Wrangler, usually [http://127.0.0.1:8787](http://127.0.0.1:8787). Use a different port with `npm run dev -- --port 8788` if needed. A static HTML preview alone cannot process messages. Stop the server with Ctrl+C.
+
+- **Write** a message with a test name and a 4–20 digit UID. Copy the private code from the confirmation. It opens exactly that conversation.
+- **My inbox** accepts the code on any browser. Up to ten recent codes stay in this tab’s session storage. Clear them with **Clear all**. Treat the code as private. There is no recovery through a public player UID.
+- **Staff** opens from Help or [/#admin](http://127.0.0.1:8787/#admin). Local setup generates a random password in the project's hidden `.dev.vars` file. Use the value following `ADMIN_TOKEN=`. This file is local only. Sign out when finished.
+- **Queue** supports search, status counts, pagination, multiple replies, resolution and reopening. A player follow-up moves a conversation back to Pending. The daily count uses UTC.
+- **Contact** is optional information for staff. Replies appear in the inbox. The app does not automatically send emails or Discord messages.
+
+Local data stays in `.wrangler/state`. The test suite uses a separate temporary database and synthetic messages.
+
+## Publish on Cloudflare
+
+Use Node 22.19+ or Node 24. Install dependencies with `npm ci` in the project directory. An account with permission to create Workers and D1 databases is needed for these steps.
+
+1. Run `npx wrangler login` and then `npx wrangler d1 create aquilonia-inbox`. If offered automatic changes, keep only one binding named `DB`.
+2. In `wrangler.jsonc`, replace the all-zero `database_id` with the UUID of your new database. Confirm the binding is named `DB`. Pick a different Worker name if the account already has an unrelated Worker called aquilonia-inbox.
+3. Run `npm run db:remote` to apply the schema. If preserving old conversations, follow the import section below before directing players to this site.
+4. Run `npx wrangler deploy --dry-run` and `npm run deploy`. Staff access is disabled until the next step.
+5. Run `npx wrangler secret put ADMIN_TOKEN` and enter a long, unique staff password at the prompt. Do not commit it. Use your own password manager to keep a copy.
+6. Open the new workers.dev URL. Send a test message, copy the code, sign in through Help, reply and check the reply with the code. Confirm the staff list and count of imported messages before switching any public link.
+
+## Telegram notifications
+
+The staff queue shows whether both Telegram settings are present. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open Workers & Pages, select aquilonia-inbox, and open Settings → Variables and Secrets. Add the following two **Secret** values and deploy the change.
+
+- **TELEGRAM_BOT_TOKEN** is the existing bot token from [BotFather](https://t.me/BotFather). Keep it private.
+- **TELEGRAM_ADMIN_ID** is the numeric chat ID that receives alerts. Preserve any leading minus sign for a group. For a private chat, start the bot in Telegram first.
+
+Alternatively, in this project after signing in with Wrangler, run each command and enter the matching value when prompted.
+
+```sh
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_ADMIN_ID
+```
+
+Refresh the staff queue. **Send Telegram test** sends a single fixed message to the configured destination without creating a support request. A successful test means Telegram accepted the message. Check the intended chat before relying on the integration.
+
+New requests, player follow-ups and staff replies send the name, UID, topic, message and short reference to that chat. Use a private staff destination. Inbox codes and optional contact details are omitted. Delivery is best effort. Existing messages are not resent when settings change. A Telegram failure does not roll back a saved support message.
+
+## Existing deployments
+
+The bundled redirects handle legacy paths on Cloudflare. The Vercel configuration skips automatic deployments from main to keep the previous Vercel site intact. The new JSON API is for the bundled frontend. Update external integrations that use the previous action names.
+
+## Bring over existing messages
+
+First back up the old database. Use a final snapshot once old-site submissions are paused for the cutover. Export the old `messages` table as a UTF-8 JSON array with the original column names and UID strings. You can obtain a single array using this read-only query and saving the array value without the surrounding results table.
 
 ```sql
-CREATE TABLE IF NOT EXISTS messages (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    player_name TEXT NOT NULL,
-    uid TEXT NOT NULL,
-    message TEXT NOT NULL,
-    contact_method TEXT DEFAULT '',
-    sender_type TEXT DEFAULT 'web',
-    status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'replied', 'resolved')),
-    reply TEXT DEFAULT '',
-    replied_by TEXT DEFAULT '',
-    replied_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_messages_uid ON messages(uid);
-CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status);
-CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at DESC);
-
-ALTER TABLE messages DISABLE ROW LEVEL SECURITY;
+SELECT json_agg(m ORDER BY m.created_at) AS messages FROM messages AS m;
 ```
 
-### 2. Vercel Setup
+For an empty table skip the import. Keep the export outside the public folder in `private/messages.json`. Generate the import **once** and use the same SQL file for both the local rehearsal and remote import.
 
-1. Fork or push this repo to GitHub
-2. Go to [Vercel](https://vercel.com) and import the project
-3. Add these **Environment Variables** in Vercel Settings:
-
-| Variable | Value |
-|----------|-------|
-| `SUPABASE_URL` | Your Supabase project URL (e.g., `https://xxxxx.supabase.co`) |
-| `SUPABASE_SERVICE_KEY` | Your Supabase service role key |
-| `ADMIN_TOKEN` | Your admin password (change this!) |
-| `TELEGRAM_BOT_TOKEN` | (Optional) Telegram bot token |
-| `TELEGRAM_ADMIN_ID` | (Optional) Your Telegram chat ID |
-
-### 3. Get Supabase Credentials
-
-1. Go to Supabase Dashboard → **Project Settings** → **API**
-2. Find the `service_role` secret key (not the `anon` key)
-3. Copy the **Project URL** and **service_role key**
-
-### 4. Deploy
-
-Click **Deploy** in Vercel!
-
-## Troubleshooting
-
-### Messages not showing in inbox
-1. Check if `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` are set in Vercel
-2. Verify the `messages` table exists in Supabase
-3. Check Vercel Runtime Logs for errors
-
-### Admin dashboard not loading
-1. Make sure you're using the correct `ADMIN_TOKEN`
-2. Check browser console for errors
-3. Try logging out and logging back in
-
-### API errors
-Test the API health endpoint:
-```bash
-curl -X POST https://your-domain.vercel.app/api \
-  -H "Content-Type: application/json" \
-  -d '{"action":"ping"}'
+```sh
+node scripts/import.mjs private/messages.json
+npx wrangler d1 execute DB --local --file=private/import.sql
+npx wrangler d1 execute DB --local --command="SELECT status, count(*) FROM tickets GROUP BY status"
 ```
 
-## File Structure
+Check totals, replies and sample dates in the local staff queue. For the new, empty production database after applying its schema, run the following.
 
-```
-├── api/
-│   └── index.js          # API endpoints
-├── public/
-│   ├── index.html        # Landing page
-│   ├── index2.html       # Animated mascot page
-│   ├── form.html         # Submit message form
-│   ├── inbox.html        # Check messages page
-│   └── admin.html        # Admin dashboard
-├── vercel.json           # Vercel config
-└── SUPABASE_SETUP.sql    # Database schema
+```sh
+npx wrangler d1 execute DB --remote --file=private/import.sql
+npx wrangler d1 execute DB --remote --command="SELECT status, count(*) FROM tickets GROUP BY status"
 ```
 
-## API Endpoints
+The converter preserves message IDs, UIDs, names, source, contact, status, dates and existing replies. Older requests are categorized as General question. The same SQL can be retried after interruption. It skips existing IDs and does not synchronize edits made later on the old site.
 
-| Action | Description | Auth |
-|--------|-------------|------|
-| `submit` | Submit a new message | None |
-| `get_messages_by_uid` | Get messages by UID | None |
-| `get_messages` | Get all messages | Admin |
-| `reply` | Reply to a message | Admin |
-| `resolve` | Mark message resolved | Admin |
-| `get_stats` | Get message statistics | Admin |
-| `ping` | Health check | None |
+Older requests never had private inbox codes. The converter creates one per request and writes the mapping in `private/receipts.json`. Protect this file and provide an individual code only to the verified player. Generating a different file will create different codes. The database stores only code hashes. Never publish the private directory, exports, password files or local database. Retain a separate backup until the cutover is verified.
 
-## Default Admin Password
+## Maintenance
 
-The default password is: `akasa-admin-2026-secure`
-
-⚠️ **Change this in Vercel Environment Variables!**
-
-## Customization
-
-### Change Branding
-Edit the HTML files to change:
-- Title and descriptions
-- Colors (CSS variables in `:root`)
-- Mascot name "Aquilonia"
-- Contact info
-
-### Add File Uploads
-To add screenshot uploads, you would need:
-1. Enable Supabase Storage
-2. Upload files to storage
-3. Save URLs in the message
-
-## License
-
-MIT - Free to use and modify!
+- The app runs on demand. No idle keepalive is included. Read [D1 pricing and quotas](https://developers.cloudflare.com/d1/platform/pricing/) and [platform limits](https://developers.cloudflare.com/d1/platform/limits/) before relying on the free plan. Keep independent backups.
+- Use [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) for schema changes. Add a new migration instead of changing an applied one.
+- The public app uses native HTML, CSS and browser JavaScript. The background is an original generated illustration. Lora and Public Sans are served locally with their licenses in `public/`.
+- The Worker uses prepared SQL, an eight-hour staff session and request rate limits. The app is designed for a single support team with one shared staff password.
